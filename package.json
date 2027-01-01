@@ -2,6 +2,7 @@
   "name": "fair-enough",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Fair Enough — AI-powered 3D courtroom for everyday disagreements.",
   "workspaces": [
     "packages/shared",
