@@ -1,0 +1,36 @@
+{
+  "name": "fair-enough",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fair Enough — AI-powered 3D courtroom for everyday disagreements.",
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @fair-enough/shared && concurrently -k \"npm run dev -w @fair-enough/api\" \"npm run dev -w @fair-enough/web\"",
+    "dev:api": "npm run build -w @fair-enough/shared && npm run dev -w @fair-enough/api",
+    "dev:web": "npm run build -w @fair-enough/shared && npm run dev -w @fair-enough/web",
+    "build": "npm run build -w @fair-enough/shared && npm run build -w @fair-enough/api && npm run build -w @fair-enough/web",
+    "typecheck": "npm run build -w @fair-enough/shared && npm run typecheck -w @fair-enough/api && npm run typecheck -w @fair-enough/web",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:ml": "python -m pytest tests/ml -v",
+    "clean": "rm -rf packages/shared/dist apps/api/dist apps/web/dist"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@types/node": "^22.10.2",
+    "@types/supertest": "^6.0.2",
+    "concurrently": "^9.1.0",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

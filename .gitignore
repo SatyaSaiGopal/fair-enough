@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Builds
+dist/
+build/
+*.tsbuildinfo
+.vite/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Vercel
+.vercel/
+
+# ML artifacts & large datasets (never commit raw/private datasets or huge binaries)
+ml/data/raw/
+ml/data/processed/
+ml/models/
+*.onnx
+*.pt
+*.pth
+*.bin
+*.safetensors
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Test outputs
+coverage/
+playwright-report/
+test-results/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
