@@ -77,6 +77,19 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AppConfi
     .map((o) => o.trim().replace(/\/$/, ''))
     .filter(Boolean);
 
+  for (const host of [
+    process.env['VERCEL_URL'],
+    process.env['VERCEL_BRANCH_URL'],
+    process.env['VERCEL_PROJECT_PRODUCTION_URL'],
+  ]) {
+    if (host?.trim()) {
+      const normalized = `https://${host.trim().replace(/^https?:\/\//, '').replace(/\/$/, '')}`;
+      if (!allowedOrigins.includes(normalized)) {
+        allowedOrigins.push(normalized);
+      }
+    }
+  }
+
   return {
     nodeEnv: parsed.NODE_ENV,
     port: parsed.PORT,

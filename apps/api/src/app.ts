@@ -73,14 +73,22 @@ export function createApp(deps: AppDependencies = {}): {
     })
   );
 
-  // Strict CORS matching configured origins
-  app.use(
+  // Strict CORS: allow explicit configured origins plus exact same-origin requests
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const requestHost = req.header('x-forwarded-host')?.split(',')[0]?.trim() || req.header('host');
     cors({
       origin(origin, callback) {
-        if (!origin) return callback(null, true); // Same-origin or server-to-server requests
+        if (!origin) return callback(null, true);
         const clean = origin.replace(/\/$/, '');
         if (config.allowedOrigins.includes(clean)) {
           return callback(null, true);
+        }
+        try {
+          if (requestHost && new URL(clean).host.toLowerCase() === requestHost.toLowerCase()) {
+            return callback(null, true);
+          }
+        } catch {
+          // Malformed Origin header falls through to rejection
         }
         return callback(Errors.forbidden('Origin not permitted by CORS policy.', 'CORS_FORBIDDEN'));
       },
@@ -88,8 +96,8 @@ export function createApp(deps: AppDependencies = {}): {
       methods: ['GET', 'POST', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-Idempotency-Key'],
       maxAge: 600,
-    })
-  );
+    })(req, res, next);
+  });
 
   // Body size limit prevents oversized payload attacks
   app.use(express.json({ limit: '16kb', strict: true }));
