@@ -21,7 +21,13 @@ Return insufficient information when the available evidence cannot support a rea
 
 For serious, unsafe or inappropriate disputes, avoid competitive judgments and provide a brief neutral response.
 
-Return only the requested structured JSON. Keep the explanation under 25 words.`;
+Return only the requested structured JSON. Output explanation FIRST summarizing who acted more fairly (and who was at fault, if anyone), THEN output verdict matching that exact conclusion:
+- PERSON_A means Participant A is right (Participant B is at fault).
+- PERSON_B means Participant B is right (Participant A is at fault).
+- BOTH means both are partly right.
+- NEITHER means neither is right.
+- INSUFFICIENT_INFORMATION means not enough evidence.
+Double-check that verdict agrees with explanation before responding. Keep the explanation under 25 words.`;
 
 export class GeminiApiError extends Error {
   constructor(
@@ -77,15 +83,15 @@ export class GoogleGeminiProvider implements GeminiProvider {
             responseSchema: {
               type: Type.OBJECT,
               properties: {
+                explanation: {
+                  type: Type.STRING,
+                },
                 verdict: {
                   type: Type.STRING,
                   enum: [...VERDICT_LABELS],
                 },
-                explanation: {
-                  type: Type.STRING,
-                },
               },
-              required: ['verdict', 'explanation'],
+              required: ['explanation', 'verdict'],
             },
           },
         }),
