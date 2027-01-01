@@ -108,6 +108,15 @@ const roomKey = (code: string) => `fe:room:${code.toUpperCase()}`;
 const rateKey = (key: string) => `fe:rl:${key}`;
 
 /**
+ * @upstash/redis enables automatic JSON deserialization by default, so values
+ * returned from GET or Lua EVAL may arrive either as raw JSON strings or as
+ * already-parsed JS objects. Normalize both cleanly.
+ */
+function parseJsonValue<T>(value: string | T): T {
+  return typeof value === 'string' ? (JSON.parse(value) as T) : value;
+}
+
+/**
  * Upstash Redis implementation using Lua scripts for atomic multi-step state
  * transitions, two-participant enforcement, duplicate submission prevention,
  * and expired processing-lock recovery.
@@ -166,10 +175,10 @@ export class UpstashRedisRoomRepository implements RoomRepository {
     const res = (await this.redis.eval(script, [roomKey(code)], [
       JSON.stringify(participantB),
       String(nowMs),
-    ])) as [string, string];
+    ])) as [string, string | StoredRoom];
 
     if (res[0] === 'OK') {
-      const room = JSON.parse(res[1]) as StoredRoom;
+      const room = parseJsonValue<StoredRoom>(res[1]);
       return { ok: true, room, slot: 'B', participantId: participantB.id };
     }
     return {
@@ -238,14 +247,14 @@ export class UpstashRedisRoomRepository implements RoomRepository {
       argumentText,
       idempotencyKey ?? '',
       nowIso,
-    ])) as [string, string, string?];
+    ])) as [string, string | StoredRoom, (string | number)?];
 
     if (res[0] === 'OK' || res[0] === 'DUP') {
       return {
         ok: true,
-        room: JSON.parse(res[1]) as StoredRoom,
+        room: parseJsonValue<StoredRoom>(res[1]),
         duplicate: res[0] === 'DUP',
-        bothSubmitted: res[2] === '1',
+        bothSubmitted: String(res[2]) === '1',
       };
     }
     return {
@@ -311,10 +320,10 @@ export class UpstashRedisRoomRepository implements RoomRepository {
       String(nowMs + lockTtlMs),
       String(nowMs),
       allowRetryFromError ? '1' : '0',
-    ])) as [string, string];
+    ])) as [string, string | StoredRoom];
 
     if (res[0] === 'OK') {
-      return { ok: true, room: JSON.parse(res[1]) as StoredRoom, lockId };
+      return { ok: true, room: parseJsonValue<StoredRoom>(res[1]), lockId };
     }
     return {
       ok: false,
@@ -349,7 +358,7 @@ export class UpstashRedisRoomRepository implements RoomRepository {
       return cjson.encode(room)
     `;
     const res = await this.redis.eval(script, [roomKey(code)], [lockId, JSON.stringify(verdict)]);
-    return typeof res === 'string' ? (JSON.parse(res) as StoredRoom) : null;
+    return res ? parseJsonValue<StoredRoom>(res as string | StoredRoom) : null;
   }
 
   async markVerdictErrorAtomic(
@@ -376,7 +385,7 @@ export class UpstashRedisRoomRepository implements RoomRepository {
       return cjson.encode(room)
     `;
     const res = await this.redis.eval(script, [roomKey(code)], [lockId, errorMessage]);
-    return typeof res === 'string' ? (JSON.parse(res) as StoredRoom) : null;
+    return res ? parseJsonValue<StoredRoom>(res as string | StoredRoom) : null;
   }
 
   async setParticipantConnection(
