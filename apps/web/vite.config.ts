@@ -20,7 +20,7 @@ export default defineConfig({
         manualChunks: {
           three: ['three', '@react-three/fiber', '@react-three/drei'],
           animation: ['gsap'],
-          realtime: ['ably'],
+          realtime: ['@ably/pubsub-device'],
         },
       },
     },

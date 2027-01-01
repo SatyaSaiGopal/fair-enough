@@ -10,10 +10,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@ably/pubsub-device": "^3.4.1",
     "@fair-enough/shared": "*",
     "@react-three/drei": "^9.114.3",
     "@react-three/fiber": "^8.17.10",
-    "ably": "^2.6.0",
     "gsap": "^3.12.5",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",

@@ -1,4 +1,4 @@
-import Ably from 'ably';
+import { createHttpClient, type PubSubHttpClient } from '@ably/pubsub-server';
 import type {
   ParticipantSlot,
   RealtimeEventName,
@@ -34,10 +34,10 @@ export interface RealtimeService {
 
 export class AblyRealtimeService implements RealtimeService {
   public readonly mode = 'ably' as const;
-  private readonly rest: Ably.Rest;
+  private readonly rest: PubSubHttpClient;
 
   constructor(apiKey: string) {
-    this.rest = new Ably.Rest({ key: apiKey });
+    this.rest = createHttpClient({ key: apiKey });
   }
 
   async createTokenRequest(

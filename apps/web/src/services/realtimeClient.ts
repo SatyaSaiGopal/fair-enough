@@ -20,7 +20,7 @@ export async function subscribeToRoom(
 ): Promise<RealtimeSubscription> {
   let closed = false;
   let pollTimer: number | null = null;
-  let ablyClient: import('ably').Realtime | null = null;
+  let ablyClient: import('@ably/pubsub-device').PubSubClient | null = null;
 
   const startPolling = (intervalMs = 2000) => {
     if (pollTimer !== null || closed) return;
@@ -33,12 +33,12 @@ export async function subscribeToRoom(
     const tokenRes = await apiClient.getRealtimeToken(roomCode, participantToken);
 
     if (tokenRes.mode === 'ably' && tokenRes.tokenRequest) {
-      const AblyModule = await import('ably');
+      const { createClient } = await import('@ably/pubsub-device');
       if (closed) {
         return { mode: 'ably', disconnect: () => {} };
       }
 
-      ablyClient = new AblyModule.Realtime({
+      ablyClient = createClient({
         authCallback: async (_tokenParams, callback) => {
           try {
             const refreshed = await apiClient.getRealtimeToken(roomCode, participantToken);
@@ -46,7 +46,7 @@ export async function subscribeToRoom(
               callback('Ably token unavailable', null);
               return;
             }
-            callback(null, refreshed.tokenRequest as import('ably').TokenRequest);
+            callback(null, refreshed.tokenRequest as import('@ably/pubsub-device').TokenRequest);
           } catch (err) {
             callback(err instanceof Error ? err.message : 'Auth error', null);
           }
