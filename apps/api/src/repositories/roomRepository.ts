@@ -117,6 +117,55 @@ function parseJsonValue<T>(value: string | T): T {
 }
 
 /**
+ * Redis Lua cjson strips `null` keys (or turns empty tables into `{}` / `[]`).
+ * Always normalize decoded rooms so optional/nullable fields are strictly
+ * `value | null` and never `undefined`.
+ */
+function normalizeStoredRoom(raw: Partial<StoredRoom>): StoredRoom {
+  const argsRaw =
+    raw.arguments && typeof raw.arguments === 'object' && !Array.isArray(raw.arguments)
+      ? (raw.arguments as { A?: unknown; B?: unknown })
+      : {};
+  const partsRaw =
+    raw.participants && typeof raw.participants === 'object' && !Array.isArray(raw.participants)
+      ? (raw.participants as { A: StoredParticipant; B?: StoredParticipant | null })
+      : ({} as { A: StoredParticipant; B?: StoredParticipant | null });
+
+  const argA = typeof argsRaw.A === 'string' && argsRaw.A.length > 0 ? argsRaw.A : null;
+  const argB = typeof argsRaw.B === 'string' && argsRaw.B.length > 0 ? argsRaw.B : null;
+
+  return {
+    id: String(raw.id ?? ''),
+    code: String(raw.code ?? ''),
+    state: (raw.state ?? 'WAITING_FOR_PARTICIPANT') as RoomState,
+    participants: {
+      A: {
+        ...partsRaw.A,
+        submittedAt: partsRaw.A?.submittedAt ?? null,
+        idempotencyKey: partsRaw.A?.idempotencyKey ?? null,
+      },
+      B:
+        partsRaw.B && typeof partsRaw.B === 'object'
+          ? {
+              ...partsRaw.B,
+              submittedAt: partsRaw.B.submittedAt ?? null,
+              idempotencyKey: partsRaw.B.idempotencyKey ?? null,
+            }
+          : null,
+    },
+    arguments: { A: argA, B: argB },
+    verdict: raw.verdict ?? null,
+    errorMessage: typeof raw.errorMessage === 'string' ? raw.errorMessage : null,
+    processingLockId: typeof raw.processingLockId === 'string' ? raw.processingLockId : null,
+    processingLockExpiresAt:
+      typeof raw.processingLockExpiresAt === 'number' ? raw.processingLockExpiresAt : null,
+    attempts: typeof raw.attempts === 'number' ? raw.attempts : 0,
+    createdAt: String(raw.createdAt ?? ''),
+    expiresAt: String(raw.expiresAt ?? ''),
+  };
+}
+
+/**
  * Upstash Redis implementation using Lua scripts for atomic multi-step state
  * transitions, two-participant enforcement, duplicate submission prevention,
  * and expired processing-lock recovery.
@@ -140,7 +189,7 @@ export class UpstashRedisRoomRepository implements RoomRepository {
   async getRoomByCode(code: string): Promise<StoredRoom | null> {
     const raw = await this.redis.get<string | StoredRoom>(roomKey(code));
     if (!raw) return null;
-    const room = typeof raw === 'string' ? (JSON.parse(raw) as StoredRoom) : raw;
+    const room = normalizeStoredRoom(parseJsonValue<StoredRoom>(raw));
     if (Date.parse(room.expiresAt) <= Date.now()) {
       return null;
     }
@@ -157,6 +206,7 @@ export class UpstashRedisRoomRepository implements RoomRepository {
       local raw = redis.call('GET', key)
       if not raw then return {'ERR', 'NOT_FOUND'} end
       local room = cjson.decode(raw)
+      if type(room.arguments) ~= 'table' then room.arguments = {} end
       if room.state == 'EXPIRED' then return {'ERR', 'EXPIRED'} end
       if room.participants.B ~= cjson.null and room.participants.B ~= nil then
         return {'ERR', 'ROOM_FULL'}
@@ -178,7 +228,7 @@ export class UpstashRedisRoomRepository implements RoomRepository {
     ])) as [string, string | StoredRoom];
 
     if (res[0] === 'OK') {
-      const room = parseJsonValue<StoredRoom>(res[1]);
+      const room = normalizeStoredRoom(parseJsonValue<StoredRoom>(res[1]));
       return { ok: true, room, slot: 'B', participantId: participantB.id };
     }
     return {
@@ -200,6 +250,7 @@ export class UpstashRedisRoomRepository implements RoomRepository {
       local raw = redis.call('GET', key)
       if not raw then return {'ERR', 'NOT_FOUND'} end
       local room = cjson.decode(raw)
+      if type(room.arguments) ~= 'table' then room.arguments = {} end
       if room.state == 'EXPIRED' then return {'ERR', 'EXPIRED'} end
       local slot = ARGV[1]
       local pid = ARGV[2]
@@ -252,7 +303,7 @@ export class UpstashRedisRoomRepository implements RoomRepository {
     if (res[0] === 'OK' || res[0] === 'DUP') {
       return {
         ok: true,
-        room: parseJsonValue<StoredRoom>(res[1]),
+        room: normalizeStoredRoom(parseJsonValue<StoredRoom>(res[1])),
         duplicate: res[0] === 'DUP',
         bothSubmitted: String(res[2]) === '1',
       };
@@ -323,7 +374,7 @@ export class UpstashRedisRoomRepository implements RoomRepository {
     ])) as [string, string | StoredRoom];
 
     if (res[0] === 'OK') {
-      return { ok: true, room: parseJsonValue<StoredRoom>(res[1]), lockId };
+      return { ok: true, room: normalizeStoredRoom(parseJsonValue<StoredRoom>(res[1])), lockId };
     }
     return {
       ok: false,
@@ -358,7 +409,7 @@ export class UpstashRedisRoomRepository implements RoomRepository {
       return cjson.encode(room)
     `;
     const res = await this.redis.eval(script, [roomKey(code)], [lockId, JSON.stringify(verdict)]);
-    return res ? parseJsonValue<StoredRoom>(res as string | StoredRoom) : null;
+    return res ? normalizeStoredRoom(parseJsonValue<StoredRoom>(res as string | StoredRoom)) : null;
   }
 
   async markVerdictErrorAtomic(
@@ -385,7 +436,7 @@ export class UpstashRedisRoomRepository implements RoomRepository {
       return cjson.encode(room)
     `;
     const res = await this.redis.eval(script, [roomKey(code)], [lockId, errorMessage]);
-    return res ? parseJsonValue<StoredRoom>(res as string | StoredRoom) : null;
+    return res ? normalizeStoredRoom(parseJsonValue<StoredRoom>(res as string | StoredRoom)) : null;
   }
 
   async setParticipantConnection(

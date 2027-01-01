@@ -324,4 +324,51 @@ describe('Fair Enough API integration', () => {
       .expect(200);
     expect(ok.body.channel).toBe(`room:${r1.body.room.code}`);
   });
+
+  it('never marks participants submitted when Redis Lua strips null keys from arguments', () => {
+    const { roomService } = makeTestSetup();
+    const luaStrippedRoom = {
+      id: 'room-123',
+      code: 'ABC234',
+      state: 'WAITING_FOR_SUBMISSIONS' as const,
+      participants: {
+        A: {
+          id: 'p-a',
+          slot: 'A' as const,
+          displayName: 'Participant A',
+          joinedAt: new Date().toISOString(),
+          connected: true,
+          submittedAt: null,
+          idempotencyKey: null,
+        },
+        B: {
+          id: 'p-b',
+          slot: 'B' as const,
+          displayName: 'Participant B',
+          joinedAt: new Date().toISOString(),
+          connected: true,
+          submittedAt: null,
+          idempotencyKey: null,
+        },
+      },
+      // Simulate Lua cjson stripping null values -> empty object / undefined keys
+      arguments: {} as unknown as { A: string | null; B: string | null },
+      verdict: null,
+      errorMessage: null,
+      processingLockId: null,
+      processingLockExpiresAt: null,
+      attempts: 0,
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 1800_000).toISOString(),
+    };
+
+    const viewA = roomService.toPublicRoomState(luaStrippedRoom, 'A');
+    const viewB = roomService.toPublicRoomState(luaStrippedRoom, 'B');
+    expect(viewA.participants.A.submitted).toBe(false);
+    expect(viewA.participants.B.submitted).toBe(false);
+    expect(viewA.yourArgumentSubmitted).toBe(false);
+    expect(viewB.participants.A.submitted).toBe(false);
+    expect(viewB.participants.B.submitted).toBe(false);
+    expect(viewB.yourArgumentSubmitted).toBe(false);
+  });
 });

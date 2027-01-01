@@ -36,11 +36,11 @@ export default function App() {
   const [room, setRoom] = useState<PublicRoomState | null>(null);
   const [participantToken, setParticipantToken] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
-  const [idempotencyKey] = useState<string>(() =>
+  const makeIdempotencyKey = () =>
     typeof crypto !== 'undefined' && crypto.randomUUID
       ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  );
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(makeIdempotencyKey);
 
   const [joinOpen, setJoinOpen] = useState(false);
   const [joinInitialCode, setJoinInitialCode] = useState('');
@@ -202,6 +202,7 @@ export default function App() {
       setParticipantToken(res.participantToken);
       setRoom(res.room);
       setDraft('');
+      setIdempotencyKey(makeIdempotencyKey());
       setActionError(null);
       window.history.replaceState({}, '', `/?join=${res.room.code}`);
     } catch (err) {
@@ -220,6 +221,7 @@ export default function App() {
       setParticipantToken(res.participantToken);
       setRoom(res.room);
       setDraft('');
+      setIdempotencyKey(makeIdempotencyKey());
       setActionError(null);
       setJoinOpen(false);
       window.history.replaceState({}, '', `/?join=${res.room.code}`);

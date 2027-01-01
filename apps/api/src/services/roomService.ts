@@ -34,7 +34,9 @@ export class RoomService {
    * CRITICAL PRIVACY GUARANTEE: NEVER exposes either participant's raw argument text!
    */
   public toPublicRoomState(room: StoredRoom, viewerSlot: ParticipantSlot): PublicRoomState {
-    const yourSubmitted = room.arguments[viewerSlot] !== null;
+    const hasArgA = typeof room.arguments?.A === 'string' && room.arguments.A.length > 0;
+    const hasArgB = typeof room.arguments?.B === 'string' && room.arguments.B.length > 0;
+    const yourSubmitted = viewerSlot === 'A' ? hasArgA : hasArgB;
     return {
       code: room.code,
       state: room.state,
@@ -43,22 +45,22 @@ export class RoomService {
         A: {
           slot: 'A',
           joined: true,
-          connected: room.participants.A.connected,
-          submitted: room.arguments.A !== null,
-          displayName: room.participants.A.displayName,
+          connected: Boolean(room.participants?.A?.connected),
+          submitted: hasArgA,
+          displayName: room.participants?.A?.displayName ?? 'Participant A',
         },
         B: {
           slot: 'B',
-          joined: room.participants.B !== null,
-          connected: room.participants.B?.connected ?? false,
-          submitted: room.arguments.B !== null,
-          displayName: room.participants.B?.displayName ?? 'Participant B',
+          joined: Boolean(room.participants?.B),
+          connected: Boolean(room.participants?.B?.connected),
+          submitted: hasArgB,
+          displayName: room.participants?.B?.displayName ?? 'Participant B',
         },
       },
       yourArgumentSubmitted: yourSubmitted,
-      verdictAvailable: room.state === 'VERDICT_READY' && room.verdict !== null,
-      verdict: room.state === 'VERDICT_READY' ? room.verdict : null,
-      errorMessage: room.state === 'RETRYABLE_ERROR' ? room.errorMessage : null,
+      verdictAvailable: room.state === 'VERDICT_READY' && Boolean(room.verdict),
+      verdict: room.state === 'VERDICT_READY' ? (room.verdict ?? null) : null,
+      errorMessage: room.state === 'RETRYABLE_ERROR' ? (room.errorMessage ?? null) : null,
       createdAt: room.createdAt,
       expiresAt: room.expiresAt,
       maxArgumentLength: this.config.maxArgumentLength,
@@ -270,11 +272,13 @@ export class RoomService {
     const room = this.assertMembership(await this.repo.getRoomByCode(normalizedCode), auth);
 
     // Recovery: if both submitted and lock expired, re-claim automatically
+    const hasA = typeof room.arguments?.A === 'string' && room.arguments.A.length > 0;
+    const hasB = typeof room.arguments?.B === 'string' && room.arguments.B.length > 0;
     if (
-      room.arguments.A !== null &&
-      room.arguments.B !== null &&
+      hasA &&
+      hasB &&
       room.state === 'PROCESSING' &&
-      (room.processingLockExpiresAt === null || room.processingLockExpiresAt <= Date.now())
+      (room.processingLockExpiresAt == null || room.processingLockExpiresAt <= Date.now())
     ) {
       await this.tryGenerateVerdict(normalizedCode, false);
       const updated = await this.repo.getRoomByCode(normalizedCode);
@@ -291,7 +295,7 @@ export class RoomService {
     if (room.state === 'VERDICT_READY') {
       return this.toPublicRoomState(room, auth.slot);
     }
-    if (room.arguments.A === null || room.arguments.B === null) {
+    if (!room.arguments?.A || !room.arguments?.B) {
       throw Errors.conflict('Both perspectives must be submitted before requesting a verdict.');
     }
 
